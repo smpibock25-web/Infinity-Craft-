@@ -21,6 +21,7 @@ import { ProjectsFilesPage } from './components/infinity/ProjectsFilesPage.tsx';
 import { UploadModsPage } from './components/infinity/UploadModsPage.tsx';
 import {
   BUILTIN_MODS,
+  INFINITY_STONES,
   SITE_MEDIA,
   type ModCatalogItem,
 } from './data/infinityCraftData.ts';
@@ -59,14 +60,6 @@ function loadCustomMods(): ModCatalogItem[] {
     return [];
   }
 }
-
-const STONES_OVERVIEW = [
-  { name: 'Red Stone', arabic: 'الأحمر', power: 'Regeneration II', color: '#FF2030', cmd: '1001' },
-  { name: 'Black Stone', arabic: 'الأسود', power: 'Resistance III', color: '#94A3B8', cmd: '1002' },
-  { name: 'Blue Stone', arabic: 'الأزرق', power: 'Speed II', color: '#20C0FF', cmd: '1003' },
-  { name: 'Yellow Stone', arabic: 'الأصفر', power: 'Strength III', color: '#FFC020', cmd: '1004' },
-  { name: 'Green Stone', arabic: 'الأخضر', power: 'Hunger Free', color: '#20D040', cmd: '1005' },
-];
 
 export default function App() {
   const [route, setRoute] = useState<RouteView>(() => parseHash());
@@ -503,23 +496,37 @@ export default function App() {
                   صفحة الإضافة الكاملة ←
                 </button>
               </div>
-              <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
-                {STONES_OVERVIEW.map((st) => (
-                  <div
-                    key={st.name}
-                    className="rounded-xl border border-emerald-900/50 bg-[#0C1410] p-4 space-y-2"
+              <div className="grid gap-4 grid-cols-1 sm:grid-cols-2 lg:grid-cols-5">
+                {INFINITY_STONES.map((st) => (
+                  <button
+                    key={st.id}
+                    type="button"
+                    onClick={() => navigate('#/mods/infinity-craft-core')}
+                    className="group overflow-hidden rounded-2xl border border-emerald-900/60 bg-[#0C1410] text-right transition-all duration-200 hover:border-emerald-400/60 hover:-translate-y-0.5 cursor-pointer flex flex-col"
                   >
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-sm font-semibold" style={{ color: st.color }}>
-                        الحجر {st.arabic}
-                      </span>
-                      <span className="font-mono text-[10px] text-slate-500 tabular-nums" dir="ltr">
-                        {st.cmd}
-                      </span>
+                    <div className="relative aspect-square w-full overflow-hidden bg-[#060A08]">
+                      <img
+                        src={st.image}
+                        alt={`${st.arabicName} — ${st.name}`}
+                        loading="lazy"
+                        referrerPolicy="no-referrer"
+                        className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
+                      />
+                      <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#0C1410] via-transparent to-transparent" />
                     </div>
-                    <p className="font-mono text-xs text-slate-200" dir="ltr">{st.power}</p>
-                    <p className="text-[11px] text-slate-400">{st.name}</p>
-                  </div>
+                    <div className="p-4 space-y-1.5 flex-1">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-sm font-bold" style={{ color: st.color }}>
+                          {st.arabicName}
+                        </span>
+                        <span className="font-mono text-[10px] text-slate-500 tabular-nums" dir="ltr">
+                          CMD {st.cmd}
+                        </span>
+                      </div>
+                      <p className="font-mono text-xs text-slate-200" dir="ltr">{st.power}</p>
+                      <p className="text-[11px] text-slate-400 leading-relaxed">{st.detail}</p>
+                    </div>
+                  </button>
                 ))}
               </div>
             </section>

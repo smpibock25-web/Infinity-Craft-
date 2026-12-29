@@ -116,30 +116,44 @@ export function ModDetailPage({ mod, onBack, onOpenAiEdit, onOpenFiles }: ModDet
       {/* Abilities Grid */}
       {mod.abilities.length > 0 && (
         <section className="space-y-4">
-          <h2 className="text-lg font-bold text-white">القدرات والمميزات</h2>
+          <h2 className="text-lg font-bold text-white">الأحجار والقدرات</h2>
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
             {mod.abilities.map((ability) => (
               <div
                 key={ability.name}
-                className="rounded-xl border border-emerald-900/60 bg-[#0C1410] p-5 space-y-2.5"
+                className="group overflow-hidden rounded-2xl border border-emerald-900/60 bg-[#0C1410] transition-colors hover:border-emerald-500/40"
               >
-                <div className="flex items-center justify-between gap-2">
-                  <span
-                    className="text-sm font-semibold"
-                    style={{ color: ability.color }}
-                  >
-                    {ability.name}
-                  </span>
-                  {ability.customModelData && (
-                    <span className="font-mono text-[11px] text-slate-400 tabular-nums" dir="ltr">
-                      CMD {ability.customModelData}
+                {ability.image && (
+                  <div className="relative aspect-square max-h-64 w-full overflow-hidden bg-[#060A08]">
+                    <img
+                      src={ability.image}
+                      alt={ability.name}
+                      loading="lazy"
+                      referrerPolicy="no-referrer"
+                      className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
+                    />
+                    <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#0C1410] via-transparent to-transparent" />
+                  </div>
+                )}
+                <div className="p-5 space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <span
+                      className="text-sm font-bold"
+                      style={{ color: ability.color }}
+                    >
+                      {ability.name}
                     </span>
-                  )}
+                    {ability.customModelData && (
+                      <span className="font-mono text-[11px] text-slate-400 tabular-nums" dir="ltr">
+                        CMD {ability.customModelData}
+                      </span>
+                    )}
+                  </div>
+                  <p className="font-mono text-xs text-emerald-400" dir="ltr">
+                    {ability.effect}
+                  </p>
+                  <p className="text-xs text-slate-300 leading-relaxed">{ability.detail}</p>
                 </div>
-                <p className="font-mono text-xs text-emerald-400" dir="ltr">
-                  {ability.effect}
-                </p>
-                <p className="text-xs text-slate-300 leading-relaxed">{ability.detail}</p>
               </div>
             ))}
           </div>

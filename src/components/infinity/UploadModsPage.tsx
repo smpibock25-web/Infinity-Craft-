@@ -10,8 +10,12 @@ interface UploadModsPageProps {
 
 const IMAGE_CHOICES = [
   { label: 'أحجار إنفينيتي', src: SITE_MEDIA.stonesShowcase },
+  { label: 'الحجر الأحمر', src: SITE_MEDIA.stoneRedImg },
+  { label: 'الحجر الأخضر', src: SITE_MEDIA.stoneGreenImg },
+  { label: 'الحجر الأزرق', src: SITE_MEDIA.stoneBlueImg },
+  { label: 'الحجر الأصفر', src: SITE_MEDIA.stoneYellowImg },
+  { label: 'الحجر الأسود', src: SITE_MEDIA.stoneBlackImg },
   { label: 'نظام النيازك', src: SITE_MEDIA.lizakMeteorImg },
-  { label: 'جوهر الزمرد', src: SITE_MEDIA.emeraldCoreImg },
   { label: 'عتاد الحارس', src: SITE_MEDIA.guardianArtifactImg },
 ];
 

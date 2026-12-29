@@ -4,6 +4,11 @@ import lizakMeteorImg from '../assets/images/lizak_meteor_mod_1798586686071.jpg'
 import emeraldCoreImg from '../assets/images/emerald_core_stone_1798586687148.jpg';
 import aiForgeImg from '../assets/images/ai_forge_studio_1798586689385.jpg';
 import guardianArtifactImg from '../assets/images/obsidian_guardian_mod_1798586687088.jpg';
+import stoneRedImg from '../assets/images/stone_red_minecraft_1798587360086.jpg';
+import stoneBlackImg from '../assets/images/stone_black_minecraft_1798587359948.jpg';
+import stoneBlueImg from '../assets/images/stone_blue_minecraft_1798587360617.jpg';
+import stoneYellowImg from '../assets/images/stone_yellow_minecraft_1798587360745.jpg';
+import stoneGreenImg from '../assets/images/stone_green_minecraft_1798587361460.jpg';
 
 import pomXmlRaw from '../../infinity-craft-plugin/pom.xml?raw';
 import pluginYmlRaw from '../../infinity-craft-plugin/src/main/resources/plugin.yml?raw';
@@ -20,7 +25,76 @@ export const SITE_MEDIA = {
   emeraldCoreImg,
   aiForgeImg,
   guardianArtifactImg,
+  stoneRedImg,
+  stoneBlackImg,
+  stoneBlueImg,
+  stoneYellowImg,
+  stoneGreenImg,
 };
+
+export interface InfinityStoneVisual {
+  id: string;
+  name: string;
+  arabicName: string;
+  power: string;
+  detail: string;
+  color: string;
+  cmd: string;
+  image: string;
+}
+
+export const INFINITY_STONES: InfinityStoneVisual[] = [
+  {
+    id: 'red',
+    name: 'Red Stone',
+    arabicName: 'الحجر الأحمر',
+    power: 'Regeneration II',
+    detail: 'تجديد صحة مستمر طالما الحجر داخل خانات المخزون 9–35.',
+    color: '#FF2030',
+    cmd: '1001',
+    image: stoneRedImg,
+  },
+  {
+    id: 'black',
+    name: 'Black Stone',
+    arabicName: 'الحجر الأسود',
+    power: 'Resistance III',
+    detail: 'مقاومة عالية للضرر تحمي اللاعب في أقوى المواجهات.',
+    color: '#CBD5E1',
+    cmd: '1002',
+    image: stoneBlackImg,
+  },
+  {
+    id: 'blue',
+    name: 'Blue Stone',
+    arabicName: 'الحجر الأزرق',
+    power: 'Speed II',
+    detail: 'سرعة حركة فائقة مع هالة وتوهج سماوي حول اللاعب.',
+    color: '#20C0FF',
+    cmd: '1003',
+    image: stoneBlueImg,
+  },
+  {
+    id: 'yellow',
+    name: 'Yellow Stone',
+    arabicName: 'الحجر الأصفر',
+    power: 'Strength III',
+    detail: 'قوة هجومية مضاعفة مع أولوية توهج ذهبية.',
+    color: '#FFC020',
+    cmd: '1004',
+    image: stoneYellowImg,
+  },
+  {
+    id: 'green',
+    name: 'Green Stone',
+    arabicName: 'الحجر الأخضر',
+    power: 'Hunger Free',
+    detail: 'يمنع نقص الجوع تماماً ويثبّت التشبع عند الحد الأقصى 20.',
+    color: '#20D040',
+    cmd: '1005',
+    image: stoneGreenImg,
+  },
+];
 
 export interface ModAbility {
   name: string;
@@ -28,6 +102,7 @@ export interface ModAbility {
   effect: string;
   detail: string;
   customModelData?: number;
+  image?: string;
 }
 
 export interface ModCommand {
@@ -135,13 +210,15 @@ export const BUILTIN_MODS: ModCatalogItem[] = [
         effect: 'Regeneration II',
         detail: 'تجديد صحة مستمر طالما الحجر داخل خانات المخزون 9–35.',
         customModelData: 1001,
+        image: stoneRedImg,
       },
       {
         name: 'Black Stone — الحجر الأسود',
-        color: '#94A3B8',
+        color: '#CBD5E1',
         effect: 'Resistance III',
         detail: 'مقاومة عالية للضرر تجعل اللاعب صامداً في المواجهات الصعبة.',
         customModelData: 1002,
+        image: stoneBlackImg,
       },
       {
         name: 'Blue Stone — الحجر الأزرق',
@@ -149,6 +226,7 @@ export const BUILTIN_MODS: ModCatalogItem[] = [
         effect: 'Speed II',
         detail: 'سرعة حركة محسّنة عبر الخريطة مع لون فريق متوهج سماوي.',
         customModelData: 1003,
+        image: stoneBlueImg,
       },
       {
         name: 'Yellow Stone — الحجر الأصفر',
@@ -156,6 +234,7 @@ export const BUILTIN_MODS: ModCatalogItem[] = [
         effect: 'Strength III',
         detail: 'قوة هجومية عالية للقتال مع أولوية توهج ذهبية.',
         customModelData: 1004,
+        image: stoneYellowImg,
       },
       {
         name: 'Green Stone — الحجر الأخضر',
@@ -163,6 +242,7 @@ export const BUILTIN_MODS: ModCatalogItem[] = [
         effect: 'Hunger Free',
         detail: 'يثبّت مستوى الجوع والتشبع عند 20 تلقائياً عبر FoodLevelChangeEvent.',
         customModelData: 1005,
+        image: stoneGreenImg,
       },
     ],
     commands: [
@@ -238,7 +318,7 @@ export const BUILTIN_MODS: ModCatalogItem[] = [
     tagline: 'الحجر الأخضر المخصص لتثبيت الجوع والتشبع بالكامل وحفظ نشاط اللاعب.',
     description:
       'وحدة الحجر الأخضر داخل Infinity Craft تعتمد على مراقبة المخزون بالإضافة إلى معالجة حدث FoodLevelChangeEvent لإلغاء نقص الجوع فوراً وإبقاء التشبع عند الحد الأقصى 20 طوال مدة حمل الحجر.',
-    image: emeraldCoreImg,
+    image: stoneGreenImg,
     version: '1.0.0',
     minecraftVersion: '1.21.11',
     platform: 'Paper / Purpur (Java 21)',
@@ -255,12 +335,14 @@ export const BUILTIN_MODS: ModCatalogItem[] = [
         effect: 'Hunger Free',
         detail: 'إلغاء FoodLevelChangeEvent وتثبيت الجوع والتشبع عند 20.',
         customModelData: 1005,
+        image: stoneGreenImg,
       },
       {
         name: 'توهج الفريق الأخضر',
         color: '#34D399',
         effect: 'Glowing Outline',
         detail: 'تطبيق تأثير Glowing مع فريق ic_green داخل Main Scoreboard.',
+        image: emeraldCoreImg,
       },
     ],
     commands: [
