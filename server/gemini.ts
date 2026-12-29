@@ -546,3 +546,78 @@ export async function analyzeDocumentWithGemini(params: {
     analyzedAt: new Date().toISOString(),
   };
 }
+
+export async function createOrEditModWithGemini(params: {
+  mode: 'create' | 'edit';
+  modName: string;
+  targetMcVersion: string;
+  serverPlatform: 'Paper' | 'Purpur';
+  prompt: string;
+  existingFiles?: PluginSourceFile[];
+}): Promise<{
+  summary: string;
+  files: PluginSourceFile[];
+}> {
+  const ai = getClient();
+  const existingBlock =
+    params.mode === 'edit' && params.existingFiles && params.existingFiles.length > 0
+      ? params.existingFiles
+          .map((f) => `=== FILE: ${f.path} ===\n${f.content}`)
+          .join('\n\n')
+          .slice(0, 32000)
+      : '';
+
+  const instruction =
+    params.mode === 'edit'
+      ? `Modify the existing ${params.serverPlatform} ${params.targetMcVersion} plugin project below according to the user's request. Return the updated complete project files preserving working features and ensuring Java 21 + Paper API compatibility.\n\nMODIFICATION REQUEST:\n${params.prompt}\n\nEXISTING FILES:\n${existingBlock}`
+      : `Create a brand-new, complete, compilable Java 21 Maven project for a pure Server-Side ${params.serverPlatform} ${params.targetMcVersion} plugin named "${params.modName || 'InfinityAddon'}".\n\nUSER SPECIFICATION:\n${params.prompt}\n\nREQUIREMENTS:\n- Include pom.xml (PaperMC repo, io.papermc.paper:paper-api:${params.targetMcVersion}-R0.1-SNAPSHOT scope provided, Java 21), src/main/resources/plugin.yml, src/main/resources/config.yml, clean Java 21 classes using Adventure Component API and PersistentDataContainer, and README.md.\n- Keep it 100% pure Paper/Bukkit API with valid enum constants and zero missing imports.`;
+
+  const interaction = await ai.interactions.create({
+    model: 'gemini-helium',
+    store: false,
+    system_instruction:
+      'You are an expert Minecraft Paper & Purpur Java 21 plugin developer for Infinity Craft. Generate clean, real, compilable server-side plugins that require zero client mods. Write summary and file descriptions in clear Arabic.',
+    input: instruction,
+    response_format: {
+      type: 'text',
+      mime_type: 'application/json',
+      schema: {
+        type: 'object',
+        properties: {
+          summary: { type: 'string', description: 'Arabic explanation of what was created or modified.' },
+          files: {
+            type: 'array',
+            items: {
+              type: 'object',
+              properties: {
+                path: { type: 'string' },
+                content: { type: 'string' },
+                description: { type: 'string' },
+              },
+              required: ['path', 'content'],
+            },
+          },
+        },
+        required: ['summary', 'files'],
+      },
+    },
+  });
+
+  const parsed = parseJsonSafe<{
+    summary: string;
+    files: Array<{ path: string; content: string; description?: string }>;
+  }>(interaction.output_text, 'AI mod studio');
+
+  return {
+    summary: parsed.summary,
+    files: (parsed.files ?? [])
+      .filter((f) => f.path && typeof f.content === 'string' && !f.path.includes('..') && !f.path.startsWith('/'))
+      .map((f) => ({
+        path: f.path.replace(/\\/g, '/').replace(/^\/+/, ''),
+        content: f.content,
+        language: inferLanguage(f.path),
+        description: f.description,
+      })),
+  };
+}
+

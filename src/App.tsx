@@ -3,658 +3,781 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
-  CheckCircle2,
-  FolderOpen,
+  ArrowLeft,
+  Download,
+  FileCode2,
   Hammer,
-  Loader2,
-  Moon,
-  Sun,
-  Trash2,
+  Sparkles,
   Upload,
 } from 'lucide-react';
 import type { FlityProject, ProjectSummary, ToolchainStatus } from '../shared/types.ts';
 import { BuilderTab } from './components/BuilderTab.tsx';
-import { DocumentsTab } from './components/DocumentsTab.tsx';
-import { GitHubTab } from './components/GitHubTab.tsx';
 import { InspectorTab } from './components/InspectorTab.tsx';
-import { UploadZone } from './components/UploadZone.tsx';
-import { BUILD_STATUS_META, formatBytes, formatDateTime, LOADER_LABELS } from './lib/format.ts';
+import { AiStudioPage } from './components/infinity/AiStudioPage.tsx';
+import { ModDetailPage } from './components/infinity/ModDetailPage.tsx';
+import { ProjectsFilesPage } from './components/infinity/ProjectsFilesPage.tsx';
+import { UploadModsPage } from './components/infinity/UploadModsPage.tsx';
+import {
+  BUILTIN_MODS,
+  SITE_MEDIA,
+  type ModCatalogItem,
+} from './data/infinityCraftData.ts';
 
-type MainTab = 'projects' | 'inspector' | 'builder' | 'documents' | 'github';
+type RouteView =
+  | { page: 'home' }
+  | { page: 'mods' }
+  | { page: 'mod-detail'; slug: string }
+  | { page: 'upload' }
+  | { page: 'ai' }
+  | { page: 'projects' }
+  | { page: 'backend-project'; id: string };
 
-const HERO_IMAGE = '/src/assets/images/flity_craft_hero_1798585506757.jpg';
-const EMBLEM_IMAGE = '/src/assets/images/flity_craft_emblem_1798585507294.jpg';
+const LOCAL_MODS_KEY = 'infinity_craft_custom_mods_v1';
+
+function parseHash(): RouteView {
+  const raw = window.location.hash.replace(/^#\/?/, '').trim();
+  if (!raw) return { page: 'home' };
+  const parts = raw.split('/').filter(Boolean);
+  if (parts[0] === 'mods' && parts[1]) return { page: 'mod-detail', slug: parts[1] };
+  if (parts[0] === 'mods') return { page: 'mods' };
+  if (parts[0] === 'upload') return { page: 'upload' };
+  if (parts[0] === 'ai') return { page: 'ai' };
+  if (parts[0] === 'projects') return { page: 'projects' };
+  if (parts[0] === 'inspect' && parts[1]) return { page: 'backend-project', id: parts[1] };
+  return { page: 'home' };
+}
+
+function loadCustomMods(): ModCatalogItem[] {
+  try {
+    const raw = window.localStorage.getItem(LOCAL_MODS_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw) as ModCatalogItem[];
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+const STONES_OVERVIEW = [
+  { name: 'Red Stone', arabic: 'الأحمر', power: 'Regeneration II', color: '#FF2030', cmd: '1001' },
+  { name: 'Black Stone', arabic: 'الأسود', power: 'Resistance III', color: '#94A3B8', cmd: '1002' },
+  { name: 'Blue Stone', arabic: 'الأزرق', power: 'Speed II', color: '#20C0FF', cmd: '1003' },
+  { name: 'Yellow Stone', arabic: 'الأصفر', power: 'Strength III', color: '#FFC020', cmd: '1004' },
+  { name: 'Green Stone', arabic: 'الأخضر', power: 'Hunger Free', color: '#20D040', cmd: '1005' },
+];
 
 export default function App() {
-  const [activeTab, setActiveTab] = useState<MainTab>('projects');
-  const [darkMode, setDarkMode] = useState(true);
-  const [projects, setProjects] = useState<ProjectSummary[]>([]);
-  const [selectedProject, setSelectedProject] = useState<FlityProject | null>(null);
-  const [toolchain, setToolchain] = useState<ToolchainStatus | null>(null);
+  const [route, setRoute] = useState<RouteView>(() => parseHash());
+  const [customMods, setCustomMods] = useState<ModCatalogItem[]>(() => loadCustomMods());
+  const [modFilter, setModFilter] = useState<string>('الكل');
 
-  const [loadingList, setLoadingList] = useState(true);
-  const [uploading, setUploading] = useState(false);
+  const [aiInitialMode, setAiInitialMode] = useState<'create' | 'edit'>('create');
+  const [aiInitialPrompt, setAiInitialPrompt] = useState('');
+  const [aiInitialName, setAiInitialName] = useState('InfinityAddon');
+
+  const [backendProjects, setBackendProjects] = useState<ProjectSummary[]>([]);
+  const [activeBackendProject, setActiveBackendProject] = useState<FlityProject | null>(null);
+  const [backendSubView, setBackendSubView] = useState<'inspector' | 'builder'>('inspector');
+  const [toolchain, setToolchain] = useState<ToolchainStatus | null>(null);
   const [analyzing, setAnalyzing] = useState(false);
   const [generating, setGenerating] = useState(false);
   const [building, setBuilding] = useState(false);
-  const [bannerMessage, setBannerMessage] = useState<{ type: 'error' | 'info' | 'success'; text: string } | null>(null);
+  const [toast, setToast] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
-  const headerFileRef = useRef<HTMLInputElement>(null);
+  const navigate = useCallback((hash: string) => {
+    window.location.hash = hash;
+    setRoute(parseHash());
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }, []);
 
   useEffect(() => {
-    const html = document.documentElement;
-    if (darkMode) html.classList.add('dark');
-    else html.classList.remove('dark');
-  }, [darkMode]);
+    const onHash = () => setRoute(parseHash());
+    window.addEventListener('hashchange', onHash);
+    return () => window.removeEventListener('hashchange', onHash);
+  }, []);
 
-  const fetchProjects = useCallback(async () => {
+  const allMods = useMemo(() => [...BUILTIN_MODS, ...customMods], [customMods]);
+
+  const fetchBackendProjects = useCallback(async () => {
     try {
       const res = await fetch('/api/projects');
+      if (!res.ok) return;
+      const contentType = res.headers.get('content-type') || '';
+      if (!contentType.includes('application/json')) return;
       const data = await res.json();
-      if (res.ok && Array.isArray(data.projects)) {
-        setProjects(data.projects as ProjectSummary[]);
-      }
-    } finally {
-      setLoadingList(false);
+      if (Array.isArray(data.projects)) setBackendProjects(data.projects as ProjectSummary[]);
+    } catch {
+      // Static GitHub Pages hosting — no backend server available
     }
   }, []);
 
   const fetchToolchain = useCallback(async () => {
     try {
       const res = await fetch('/api/toolchain/status');
-      if (res.ok) {
-        const data = (await res.json()) as ToolchainStatus;
-        setToolchain(data);
-      }
+      if (!res.ok) return;
+      const contentType = res.headers.get('content-type') || '';
+      if (!contentType.includes('application/json')) return;
+      setToolchain((await res.json()) as ToolchainStatus);
     } catch {
-      // Ignore network hiccup
+      // Ignore in static Pages mode
     }
   }, []);
 
-  const openProject = useCallback(async (id: string, switchTo?: MainTab) => {
+  useEffect(() => {
+    void fetchBackendProjects();
+    void fetchToolchain();
+  }, [fetchBackendProjects, fetchToolchain]);
+
+  const openBackendProject = useCallback(async (id: string) => {
     try {
       const res = await fetch(`/api/projects/${encodeURIComponent(id)}`);
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'تعذر فتح المشروع');
-      setSelectedProject(data.project as FlityProject);
-      if (switchTo) setActiveTab(switchTo);
+      setActiveBackendProject(data.project as FlityProject);
+      setBackendSubView('inspector');
+      navigate(`#/inspect/${id}`);
     } catch (err) {
-      setBannerMessage({
-        type: 'error',
-        text: err instanceof Error ? err.message : 'تعذر تحميل المشروع.',
-      });
+      setToast({ type: 'error', text: err instanceof Error ? err.message : 'تعذر فتح المشروع.' });
     }
-  }, []);
+  }, [navigate]);
 
   useEffect(() => {
-    void fetchProjects();
-    void fetchToolchain();
-  }, [fetchProjects, fetchToolchain]);
-
-  // Poll project logs during active real Maven build
-  useEffect(() => {
-    if (!building || !selectedProject) return;
-    const id = selectedProject.id;
-    const timer = window.setInterval(() => {
-      void fetch(`/api/projects/${encodeURIComponent(id)}`)
-        .then((r) => (r.ok ? r.json() : null))
-        .then((data) => {
-          if (data?.project) {
-            setSelectedProject(data.project as FlityProject);
-          }
-        })
-        .catch(() => {});
-    }, 2200);
-    return () => window.clearInterval(timer);
-  }, [building, selectedProject?.id]);
-
-  const handleUpload = async (file: File) => {
-    setUploading(true);
-    setBannerMessage(null);
-    try {
-      const formData = new FormData();
-      formData.append('modFile', file);
-      const res = await fetch('/api/projects/upload', {
-        method: 'POST',
-        body: formData,
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'تعذر رفع ملف المود.');
-      const proj = data.project as FlityProject;
-      setSelectedProject(proj);
-      await fetchProjects();
-      setActiveTab('inspector');
-      setBannerMessage({
-        type: 'success',
-        text: `تم فك ضغط ${proj.originalFileName} وفحص ${proj.totalFiles} ملف واستخراج ${proj.totalImages} صورة.`,
-      });
-    } catch (err) {
-      setBannerMessage({
-        type: 'error',
-        text: err instanceof Error ? err.message : 'تعذر رفع ملف المود.',
-      });
-    } finally {
-      setUploading(false);
+    if (route.page === 'backend-project' && (!activeBackendProject || activeBackendProject.id !== route.id)) {
+      void openBackendProject(route.id);
     }
+  }, [route, activeBackendProject, openBackendProject]);
+
+  const addLocalMod = (entry: { name: string; description: string; mcVersion: string; platform: string; image?: string }) => {
+    const slug = `custom-${Date.now().toString(36)}`;
+    const newMod: ModCatalogItem = {
+      slug,
+      name: entry.name,
+      tagline: entry.description.slice(0, 90),
+      description: entry.description,
+      image: entry.image ?? SITE_MEDIA.emeraldCoreImg,
+      version: '1.0.0',
+      minecraftVersion: entry.mcVersion,
+      platform: entry.platform,
+      category: 'حزمة ملفات جاهزة',
+      availability: 'planned',
+      sourceNote: 'تمت إضافة هذا المود محلياً في المتصفح. لتوفير زر تنزيل حقيقي ارفع ملفاته إلى GitHub أو ابنِه في استوديو الذكاء الاصطناعي.',
+      abilities: [],
+      commands: [],
+      permissions: [],
+      highlights: ['مضاف من لوحة Infinity Craft ويمكن تعديله وتوسعته عبر الذكاء الاصطناعي.'],
+    };
+    setCustomMods((prev) => {
+      const next = [newMod, ...prev];
+      try {
+        window.localStorage.setItem(LOCAL_MODS_KEY, JSON.stringify(next));
+      } catch {
+        // Ignore storage quota errors
+      }
+      return next;
+    });
   };
 
-  const handleAnalyze = async () => {
-    if (!selectedProject) return;
+  const selectedMod = useMemo(() => {
+    if (route.page !== 'mod-detail') return null;
+    return allMods.find((m) => m.slug === route.slug) ?? allMods[0] ?? null;
+  }, [route, allMods]);
+
+  const filteredMods = useMemo(() => {
+    if (modFilter === 'الكل') return allMods;
+    if (modFilter === 'متاح للتنزيل') return allMods.filter((m) => Boolean(m.downloadUrl && m.availability !== 'planned'));
+    return allMods.filter((m) => m.category === modFilter);
+  }, [allMods, modFilter]);
+
+  const handleBackendAnalyze = async () => {
+    if (!activeBackendProject) return;
     setAnalyzing(true);
-    setBannerMessage(null);
     try {
-      const res = await fetch(`/api/projects/${encodeURIComponent(selectedProject.id)}/analyze`, {
-        method: 'POST',
-      });
+      const res = await fetch(`/api/projects/${encodeURIComponent(activeBackendProject.id)}/analyze`, { method: 'POST' });
       const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'تعذر فحص وظائف المود.');
-      setSelectedProject(data.project as FlityProject);
-      await fetchProjects();
-      setBannerMessage({
-        type: 'success',
-        text: 'اكتمل تحليل وظائف المود وخطة التحويل إلى Paper وPurpur.',
-      });
+      if (!res.ok) throw new Error(data.error || 'تعذر التحليل');
+      setActiveBackendProject(data.project as FlityProject);
+      void fetchBackendProjects();
+      setToast({ type: 'success', text: 'اكتمل تحليل وظائف المود.' });
     } catch (err) {
-      setBannerMessage({
-        type: 'error',
-        text: err instanceof Error ? err.message : 'تعذر فحص وظائف المود.',
-      });
+      setToast({ type: 'error', text: err instanceof Error ? err.message : 'تعذر التحليل.' });
     } finally {
       setAnalyzing(false);
     }
   };
 
-  const handleSaveConfig = async (config: FlityProject['pluginConfig']) => {
-    if (!selectedProject) return;
-    setBannerMessage(null);
-    const res = await fetch(`/api/projects/${encodeURIComponent(selectedProject.id)}/config`, {
+  const handleBackendSaveConfig = async (config: FlityProject['pluginConfig']) => {
+    if (!activeBackendProject) return;
+    const res = await fetch(`/api/projects/${encodeURIComponent(activeBackendProject.id)}/config`, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(config),
     });
     const data = await res.json();
-    if (!res.ok) {
-      setBannerMessage({ type: 'error', text: data.error || 'تعذر حفظ الإعدادات.' });
-      return;
-    }
-    setSelectedProject(data.project as FlityProject);
-    setBannerMessage({ type: 'success', text: 'تم حفظ إعدادات الإضافة.' });
+    if (res.ok) setActiveBackendProject(data.project as FlityProject);
   };
 
-  const handleGenerate = async () => {
-    if (!selectedProject) return;
+  const handleBackendGenerate = async () => {
+    if (!activeBackendProject) return;
     setGenerating(true);
-    setBannerMessage(null);
     try {
-      const res = await fetch(`/api/projects/${encodeURIComponent(selectedProject.id)}/generate`, {
-        method: 'POST',
-      });
+      const res = await fetch(`/api/projects/${encodeURIComponent(activeBackendProject.id)}/generate`, { method: 'POST' });
       const data = await res.json();
-      if (!res.ok) {
-        if (data.project) setSelectedProject(data.project as FlityProject);
-        throw new Error(data.error || 'تعذر توليد كود الإضافة.');
-      }
-      setSelectedProject(data.project as FlityProject);
-      await fetchProjects();
-      setBannerMessage({
-        type: 'success',
-        text: 'تم توليد ملفات الإضافة بنجاح. يمكنك الآن مراجعة الكود وبدء البناء الفعلي.',
-      });
+      if (!res.ok) throw new Error(data.error || 'تعذر التوليد');
+      setActiveBackendProject(data.project as FlityProject);
+      void fetchBackendProjects();
+      setToast({ type: 'success', text: 'تم توليد ملفات الإضافة بنجاح.' });
     } catch (err) {
-      setBannerMessage({
-        type: 'error',
-        text: err instanceof Error ? err.message : 'تعذر توليد كود الإضافة.',
-      });
+      setToast({ type: 'error', text: err instanceof Error ? err.message : 'تعذر التوليد.' });
     } finally {
       setGenerating(false);
     }
   };
 
-  const handleSavePluginFile = async (path: string, content: string) => {
-    if (!selectedProject) return;
-    const res = await fetch(`/api/projects/${encodeURIComponent(selectedProject.id)}/plugin-file`, {
+  const handleBackendSaveFile = async (path: string, content: string) => {
+    if (!activeBackendProject) return;
+    const res = await fetch(`/api/projects/${encodeURIComponent(activeBackendProject.id)}/plugin-file`, {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ path, content }),
     });
     const data = await res.json();
-    if (!res.ok) {
-      setBannerMessage({ type: 'error', text: data.error || 'تعذر حفظ التعديل.' });
-      return;
-    }
-    setSelectedProject(data.project as FlityProject);
-    await fetchProjects();
-    setBannerMessage({
-      type: 'info',
-      text: `تم حفظ التعديل في ${path}. أعد بناء ملف JAR لتطبيق التغيير.`,
-    });
+    if (res.ok) setActiveBackendProject(data.project as FlityProject);
   };
 
-  const handleBuild = async () => {
-    if (!selectedProject) return;
+  const handleBackendBuild = async () => {
+    if (!activeBackendProject) return;
     setBuilding(true);
-    setBannerMessage(null);
     try {
-      const res = await fetch(`/api/projects/${encodeURIComponent(selectedProject.id)}/build`, {
-        method: 'POST',
-      });
+      const res = await fetch(`/api/projects/${encodeURIComponent(activeBackendProject.id)}/build`, { method: 'POST' });
       const data = await res.json();
-      if (data.project) setSelectedProject(data.project as FlityProject);
-      await fetchProjects();
-      await fetchToolchain();
-      if (!res.ok) {
-        throw new Error(data.error || 'فشل بناء ملف JAR.');
-      }
-      setBannerMessage({
-        type: 'success',
-        text: 'نجح البناء الفعلي وتم التحقق من ملف JAR وهو متاح الآن للتنزيل.',
-      });
+      if (data.project) setActiveBackendProject(data.project as FlityProject);
+      void fetchBackendProjects();
+      void fetchToolchain();
+      if (!res.ok) throw new Error(data.error || 'فشل البناء');
+      setToast({ type: 'success', text: 'نجح بناء ملف JAR والتحقق منه!' });
     } catch (err) {
-      setBannerMessage({
-        type: 'error',
-        text: err instanceof Error ? err.message : 'فشل بناء ملف JAR.',
-      });
+      setToast({ type: 'error', text: err instanceof Error ? err.message : 'فشل البناء.' });
     } finally {
       setBuilding(false);
     }
   };
 
-  const handleDeleteProject = async (id: string) => {
-    try {
-      const res = await fetch(`/api/projects/${encodeURIComponent(id)}`, { method: 'DELETE' });
-      if (!res.ok) {
-        const data = await res.json();
-        throw new Error(data.error || 'تعذر حذف المشروع.');
-      }
-      if (selectedProject?.id === id) {
-        setSelectedProject(null);
-        setActiveTab('projects');
-      }
-      await fetchProjects();
-    } catch (err) {
-      setBannerMessage({
-        type: 'error',
-        text: err instanceof Error ? err.message : 'تعذر حذف المشروع.',
-      });
-    }
-  };
-
-  const navItems: Array<{ id: MainTab; label: string }> = [
-    { id: 'projects', label: 'المشاريع' },
-    { id: 'inspector', label: 'الفحص والصور' },
-    { id: 'builder', label: 'الكود والبناء' },
-    { id: 'documents', label: 'تحليل المستندات' },
-    { id: 'github', label: 'GitHub' },
+  const navLinks: Array<{ hash: string; page: RouteView['page']; label: string }> = [
+    { hash: '#/', page: 'home', label: 'الرئيسية' },
+    { hash: '#/mods', page: 'mods', label: 'المودات' },
+    { hash: '#/upload', page: 'upload', label: 'رفع مود' },
+    { hash: '#/ai', page: 'ai', label: 'الذكاء الاصطناعي' },
+    { hash: '#/projects', page: 'projects', label: 'المشاريع' },
   ];
 
-  return (
-    <div className="min-h-screen flex flex-col bg-slate-50 text-slate-900 dark:bg-[#0B0F14] dark:text-slate-100">
-      {/* Hidden input triggered by primary header CTA */}
-      <input
-        ref={headerFileRef}
-        type="file"
-        accept=".zip,.jar"
-        className="hidden"
-        onChange={(e) => {
-          const f = e.target.files?.[0];
-          if (f) void handleUpload(f);
-          e.target.value = '';
-        }}
-      />
+  const renderModCard = (mod: ModCatalogItem) => {
+    const hasDownload = Boolean(mod.downloadUrl && mod.availability !== 'planned');
+    return (
+      <article
+        key={mod.slug}
+        className="group flex flex-col overflow-hidden rounded-2xl border border-emerald-900/60 bg-[#0C1410] transition-colors hover:border-emerald-500/50"
+      >
+        <button
+          type="button"
+          onClick={() => navigate(`#/mods/${mod.slug}`)}
+          className="relative aspect-[4/3] w-full overflow-hidden bg-[#060A08] cursor-pointer text-right"
+        >
+          <img
+            src={mod.image}
+            alt={mod.name}
+            loading="lazy"
+            referrerPolicy="no-referrer"
+            className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
+          />
+          <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#0C1410] via-transparent to-transparent" />
+        </button>
 
-      {/* Strict 3-Zone Top Bar Contract */}
-      <header className="sticky top-0 z-40 border-b border-slate-200 dark:border-slate-800 bg-slate-50/90 dark:bg-[#0B0F14]/90 backdrop-blur-md">
-        <div className="mx-auto flex max-w-7xl items-center justify-between gap-8 px-4 py-3.5 sm:px-6 lg:px-8">
-          <button
-            type="button"
-            onClick={() => setActiveTab('projects')}
-            className="font-display text-lg font-bold tracking-tight text-slate-900 dark:text-white whitespace-nowrap shrink-0 cursor-pointer"
-          >
-            Flity Craft
-          </button>
-
-          <nav className="hidden md:flex items-center gap-6 text-sm font-medium text-slate-600 dark:text-slate-400">
-            {navItems.map((item) => (
+        <div className="flex flex-1 flex-col justify-between gap-4 p-5">
+          <div className="space-y-2">
+            <div className="flex flex-wrap items-center gap-x-2 text-[11px] text-emerald-400 tabular-nums">
+              <span>{mod.category}</span>
+              <span aria-hidden="true">·</span>
+              <span>{mod.minecraftVersion}</span>
+            </div>
+            <h3 className="text-base font-bold text-white leading-snug">
               <button
-                key={item.id}
                 type="button"
-                onClick={() => setActiveTab(item.id)}
-                className={`whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
-                  activeTab === item.id
-                    ? 'text-slate-900 dark:text-white underline underline-offset-8 decoration-emerald-500 decoration-2'
-                    : 'hover:text-slate-900 dark:hover:text-slate-200'
-                }`}
+                onClick={() => navigate(`#/mods/${mod.slug}`)}
+                className="text-right hover:text-emerald-300 transition-colors cursor-pointer"
               >
-                {item.label}
+                {mod.name}
               </button>
-            ))}
+            </h3>
+            <p className="text-xs text-slate-300 leading-relaxed line-clamp-3">
+              {mod.tagline}
+            </p>
+          </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-emerald-900/40 pt-3.5">
+            <button
+              type="button"
+              onClick={() => navigate(`#/mods/${mod.slug}`)}
+              className="inline-flex items-center gap-1.5 text-xs font-medium text-emerald-400 hover:text-emerald-300 cursor-pointer whitespace-nowrap shrink-0"
+            >
+              <span>التفاصيل والقدرات</span>
+              <ArrowLeft className="h-3.5 w-3.5" />
+            </button>
+
+            {hasDownload ? (
+              <a
+                href={mod.downloadUrl}
+                download
+                className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-500 px-3.5 py-1.5 text-xs font-semibold text-[#04100A] hover:bg-emerald-400 transition-colors whitespace-nowrap shrink-0"
+              >
+                <Download className="h-3.5 w-3.5" />
+                <span>Download</span>
+              </a>
+            ) : (
+              <span className="text-[11px] text-slate-500 whitespace-nowrap">
+                قيد التطوير
+              </span>
+            )}
+          </div>
+        </div>
+      </article>
+    );
+  };
+
+  return (
+    <div className="min-h-screen flex flex-col text-slate-100">
+      {/* Strict 3-Zone Top Bar Contract */}
+      <header className="sticky top-0 z-40 border-b border-emerald-900/50 bg-[#060A08]/90 backdrop-blur-md">
+        <div className="mx-auto flex max-w-7xl items-center justify-between gap-8 px-4 py-3.5 sm:px-6 lg:px-8">
+          <a
+            href="#/"
+            onClick={(e) => {
+              e.preventDefault();
+              navigate('#/');
+            }}
+            className="font-display text-lg font-bold tracking-tight text-white whitespace-nowrap shrink-0"
+          >
+            Infinity Craft
+          </a>
+
+          <nav className="hidden md:flex items-center gap-6 text-sm font-medium text-slate-300">
+            {navLinks.map((item) => {
+              const active =
+                route.page === item.page ||
+                (item.page === 'mods' && route.page === 'mod-detail') ||
+                (item.page === 'projects' && route.page === 'backend-project');
+              return (
+                <a
+                  key={item.hash}
+                  href={item.hash}
+                  onClick={(e) => {
+                    e.preventDefault();
+                    navigate(item.hash);
+                  }}
+                  className={`whitespace-nowrap shrink-0 transition-colors ${
+                    active
+                      ? 'text-emerald-300 underline underline-offset-8 decoration-emerald-400 decoration-2'
+                      : 'hover:text-white'
+                  }`}
+                >
+                  {item.label}
+                </a>
+              );
+            })}
           </nav>
 
           <button
             type="button"
-            disabled={uploading}
-            onClick={() => headerFileRef.current?.click()}
-            className="inline-flex items-center gap-2 rounded-lg bg-emerald-600 px-4 py-2 text-xs font-medium text-white transition-colors hover:bg-emerald-500 disabled:opacity-60 whitespace-nowrap shrink-0 cursor-pointer"
+            onClick={() => navigate('#/mods')}
+            className="rounded-lg bg-emerald-500 px-4 py-2 text-xs font-semibold text-[#04100A] transition-colors hover:bg-emerald-400 emerald-glow whitespace-nowrap shrink-0 cursor-pointer"
           >
-            {uploading ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Upload className="h-3.5 w-3.5" />}
-            <span>رفع مود</span>
+            استعرض المودات
           </button>
         </div>
       </header>
 
-      {/* Mobile Tab Strip (non-sticky to respect 15% mobile sticky cap) */}
-      <nav className="flex md:hidden overflow-x-auto gap-1 border-b border-slate-200 dark:border-slate-800 px-4 py-2 bg-white dark:bg-[#121820]">
-        {navItems.map((item) => (
-          <button
-            key={item.id}
-            type="button"
-            onClick={() => setActiveTab(item.id)}
-            className={`rounded-md px-3 py-1.5 text-xs font-medium whitespace-nowrap shrink-0 cursor-pointer ${
-              activeTab === item.id
-                ? 'bg-emerald-600 text-white'
-                : 'text-slate-600 dark:text-slate-400'
-            }`}
-          >
-            {item.label}
-          </button>
-        ))}
+      {/* Mobile Nav Strip (non-sticky for <= 15% sticky height cap) */}
+      <nav className="flex md:hidden overflow-x-auto gap-1 border-b border-emerald-900/50 bg-[#0A110E] px-4 py-2">
+        {navLinks.map((item) => {
+          const active =
+            route.page === item.page ||
+            (item.page === 'mods' && route.page === 'mod-detail');
+          return (
+            <button
+              key={item.hash}
+              type="button"
+              onClick={() => navigate(item.hash)}
+              className={`rounded-md px-3 py-1.5 text-xs font-medium whitespace-nowrap shrink-0 cursor-pointer ${
+                active ? 'bg-emerald-500 text-[#04100A] font-semibold' : 'text-slate-300'
+              }`}
+            >
+              {item.label}
+            </button>
+          );
+        })}
       </nav>
 
-      {/* Workspace Main Content */}
-      <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-6 sm:px-6 lg:px-8 space-y-6">
-        {/* Compact Workspace Utility Bar (outside header) */}
-        <div className="flex flex-wrap items-center justify-between gap-3 text-xs text-slate-600 dark:text-slate-400">
-          <div className="flex flex-wrap items-center gap-2">
-            <span>مساحة العمل</span>
-            {selectedProject && (
-              <>
-                <span aria-hidden="true">/</span>
-                <span className="font-medium text-slate-900 dark:text-slate-200">
-                  {selectedProject.name}
-                </span>
-              </>
-            )}
-          </div>
-          <button
-            type="button"
-            onClick={() => setDarkMode((v) => !v)}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#121820] px-3 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
-          >
-            {darkMode ? <Sun className="h-3.5 w-3.5" /> : <Moon className="h-3.5 w-3.5" />}
-            <span>{darkMode ? 'الوضع الفاتح' : 'الوضع الداكن'}</span>
-          </button>
-        </div>
-
-        {/* Feedback Banner */}
-        {bannerMessage && (
+      {/* Main Content */}
+      <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-6 sm:px-6 sm:py-8 lg:px-8 space-y-10">
+        {toast && (
           <div
             className={`flex items-center justify-between gap-3 rounded-lg border px-4 py-3 text-xs font-medium ${
-              bannerMessage.type === 'error'
-                ? 'border-rose-500/30 bg-rose-500/10 text-rose-700 dark:text-rose-300'
-                : bannerMessage.type === 'success'
-                  ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
-                  : 'border-sky-500/30 bg-sky-500/10 text-sky-700 dark:text-sky-300'
+              toast.type === 'error'
+                ? 'border-rose-500/30 bg-rose-500/10 text-rose-200'
+                : 'border-emerald-500/30 bg-emerald-500/10 text-emerald-200'
             }`}
           >
-            <span>{bannerMessage.text}</span>
+            <span>{toast.text}</span>
             <button
               type="button"
-              onClick={() => setBannerMessage(null)}
-              className="underline opacity-80 hover:opacity-100 cursor-pointer shrink-0"
+              onClick={() => setToast(null)}
+              className="underline opacity-80 hover:opacity-100 cursor-pointer"
             >
               إغلاق
             </button>
           </div>
         )}
 
-        {/* Tab: Projects / Home */}
-        {activeTab === 'projects' && (
-          <div className="space-y-8">
-            {/* Hero Section */}
-            <section className="grid items-stretch gap-6 lg:grid-cols-12 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#121820] overflow-hidden">
-              <div className="lg:col-span-6 p-6 sm:p-8 lg:p-10 flex flex-col justify-between gap-6">
-                <div className="space-y-4">
-                  <div className="flex items-center gap-3">
-                    <img
-                      src={EMBLEM_IMAGE}
-                      alt="شعار Flity Craft"
-                      referrerPolicy="no-referrer"
-                      className="h-10 w-10 rounded-lg object-cover shrink-0"
-                    />
-                    <span className="text-xs font-medium text-emerald-600 dark:text-emerald-400">
-                      Paper · Purpur · Server-Side
-                    </span>
-                  </div>
-                  <h1 className="text-3xl sm:text-4xl font-bold leading-tight text-slate-900 dark:text-white [text-wrap:balance]">
-                    حوّل مودات Minecraft إلى إضافات سيرفر حقيقية بدون تنزيل مودات
+        {/* HOME */}
+        {route.page === 'home' && (
+          <div className="space-y-14">
+            {/* Hero */}
+            <section className="relative overflow-hidden rounded-3xl border border-emerald-500/25 bg-[#080F0B] emerald-border-glow">
+              <div className="relative min-h-[420px] sm:min-h-[480px] flex items-end">
+                <img
+                  src={SITE_MEDIA.heroBanner}
+                  alt="عالم Infinity Craft تحت أمطار النيازك الخضراء"
+                  referrerPolicy="no-referrer"
+                  className="absolute inset-0 h-full w-full object-cover"
+                />
+                <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#060A08] via-[#060A08]/65 to-[#060A08]/20" />
+                <div className="pointer-events-none absolute inset-0 bg-gradient-to-l from-[#060A08]/85 via-[#060A08]/35 to-transparent" />
+
+                <div className="relative z-10 max-w-2xl p-6 sm:p-10 lg:p-12 space-y-5">
+                  <p className="text-xs font-medium text-emerald-400">
+                    Paper · Purpur · Server-Side · 1.21.11
+                  </p>
+                  <h1 className="text-4xl sm:text-5xl font-bold leading-tight text-white [text-wrap:balance]">
+                    عالم Infinity Craft لمودات وإضافات السيرفر
                   </h1>
-                  <p className="max-w-xl text-sm sm:text-base text-slate-600 dark:text-slate-400 leading-relaxed">
-                    ارفع ملف المود ZIP أو JAR لفحص جميع الملفات واستخراج الصور، وتحويل الوظائف إلى إضافة Java 21 متوافقة مع Paper وPurpur، ثم بناء ملف JAR حقيقي بعد التحقق الكامل من التصريف.
+                  <p className="text-sm sm:text-base text-slate-200 leading-relaxed max-w-xl">
+                    اكتشف الأحجار الخمسة ونظام النيازك الساقطة، نزّل الحزم المصدرية الحقيقية المتوفرة مباشرة، أو أنشئ وعدّل موداتك بالذكاء الاصطناعي في مكان واحد.
+                  </p>
+                  <div className="flex flex-wrap items-center gap-4 pt-1">
+                    <button
+                      type="button"
+                      onClick={() => navigate('#/mods')}
+                      className="inline-flex items-center gap-2 rounded-lg bg-emerald-500 px-6 py-3 text-sm font-semibold text-[#04100A] hover:bg-emerald-400 transition-colors emerald-glow cursor-pointer whitespace-nowrap shrink-0"
+                    >
+                      <span>استعرض قسم المودات</span>
+                      <ArrowLeft className="h-4 w-4" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => navigate('#/ai')}
+                      className="inline-flex items-center gap-2 text-sm font-medium text-emerald-300 hover:text-emerald-200 transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                    >
+                      <Sparkles className="h-4 w-4" />
+                      <span>استوديو الذكاء الاصطناعي</span>
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </section>
+
+            {/* Five Stones Showcase */}
+            <section className="space-y-5">
+              <div className="flex flex-wrap items-end justify-between gap-3">
+                <div className="space-y-1">
+                  <h2 className="text-xl sm:text-2xl font-bold text-white">الأحجار الخمسة وقدراتها</h2>
+                  <p className="text-xs sm:text-sm text-slate-400">
+                    تتفعّل تلقائياً داخل خانات المخزون 9–35 من جهة السيرفر دون الحاجة لتثبيت أي مود لدى اللاعبين.
                   </p>
                 </div>
-
-                <UploadZone onUpload={handleUpload} uploading={uploading} compact />
+                <button
+                  type="button"
+                  onClick={() => navigate('#/mods/infinity-craft-core')}
+                  className="text-xs font-medium text-emerald-400 hover:text-emerald-300 cursor-pointer"
+                >
+                  صفحة الإضافة الكاملة ←
+                </button>
               </div>
+              <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+                {STONES_OVERVIEW.map((st) => (
+                  <div
+                    key={st.name}
+                    className="rounded-xl border border-emerald-900/50 bg-[#0C1410] p-4 space-y-2"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-sm font-semibold" style={{ color: st.color }}>
+                        الحجر {st.arabic}
+                      </span>
+                      <span className="font-mono text-[10px] text-slate-500 tabular-nums" dir="ltr">
+                        {st.cmd}
+                      </span>
+                    </div>
+                    <p className="font-mono text-xs text-slate-200" dir="ltr">{st.power}</p>
+                    <p className="text-[11px] text-slate-400">{st.name}</p>
+                  </div>
+                ))}
+              </div>
+            </section>
 
-              <div className="lg:col-span-6 relative min-h-[260px] lg:min-h-full bg-[#0B0F14]">
+            {/* Featured Mods */}
+            <section className="space-y-5">
+              <div className="flex flex-wrap items-end justify-between gap-3">
+                <div className="space-y-1">
+                  <h2 className="text-xl sm:text-2xl font-bold text-white">المودات والإضافات</h2>
+                  <p className="text-xs sm:text-sm text-slate-400">
+                    صور ظاهرة، وصف واضح، صفحة كاملة لكل مود، وأزرار تنزيل حقيقية فقط للملفات المتوفرة.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => navigate('#/mods')}
+                  className="text-xs font-medium text-emerald-400 hover:text-emerald-300 cursor-pointer"
+                >
+                  عرض الكل ({allMods.length}) ←
+                </button>
+              </div>
+              <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
+                {allMods.slice(0, 4).map(renderModCard)}
+              </div>
+            </section>
+
+            {/* AI Forge Spotlight */}
+            <section className="grid items-stretch gap-6 lg:grid-cols-12 rounded-2xl border border-emerald-500/20 bg-[#0C1410] overflow-hidden">
+              <div className="lg:col-span-6 p-6 sm:p-8 lg:p-10 flex flex-col justify-center gap-4">
+                <p className="text-xs font-medium text-emerald-400">إنشاء وتعديل بالذكاء الاصطناعي</p>
+                <h2 className="text-2xl sm:text-3xl font-bold text-white [text-wrap:balance]">
+                  صمّم مودك القادم أو عدّل قدرات Infinity Craft مباشرة
+                </h2>
+                <p className="text-sm text-slate-300 leading-relaxed">
+                  أضف أحجاراً جديدة، خصّص أوامر السيرفر، عدّل توازن النيازك، وصدّر ملفات Java 21 وMaven الجاهزة للبناء في خطوة واحدة.
+                </p>
+                <div className="flex flex-wrap items-center gap-3 pt-1">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAiInitialMode('create');
+                      setAiInitialPrompt('');
+                      navigate('#/ai');
+                    }}
+                    className="inline-flex items-center gap-2 rounded-lg bg-emerald-500 px-5 py-2.5 text-sm font-semibold text-[#04100A] hover:bg-emerald-400 cursor-pointer emerald-glow"
+                  >
+                    <Sparkles className="h-4 w-4" />
+                    <span>افتح استوديو الذكاء الاصطناعي</span>
+                  </button>
+                </div>
+              </div>
+              <div className="lg:col-span-6 relative min-h-[240px] bg-[#060A08]">
                 <img
-                  src={HERO_IMAGE}
-                  alt="تحويل مكعبات المودات إلى خوادم Paper وPurpur"
+                  src={SITE_MEDIA.aiForgeImg}
+                  alt="ورشة الذكاء الاصطناعي لتطوير مودات Infinity Craft"
                   referrerPolicy="no-referrer"
                   className="h-full w-full object-cover"
                 />
-                <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#0B0F14]/80 via-transparent to-transparent lg:bg-gradient-to-r lg:from-transparent lg:to-[#121820]/30" />
+                <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#060A08]/80 via-transparent to-transparent lg:bg-gradient-to-l lg:from-[#0C1410]/45 lg:to-transparent" />
               </div>
             </section>
 
-            {/* Real Pipeline Summary Row */}
-            <section className="grid gap-4 sm:grid-cols-3 border-y border-slate-200 dark:border-slate-800 py-5">
-              <div className="space-y-1">
-                <p className="text-xs font-semibold text-slate-900 dark:text-slate-100">
-                  01. فحص كامل واستخراج الصور
-                </p>
-                <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
-                  قراءة جميع ملفات التعريف والوصفات والكود واستخراج الخامات والصور لعرضها وتصدير حزمة موارد اختيارية.
-                </p>
-              </div>
-              <div className="space-y-1">
-                <p className="text-xs font-semibold text-slate-900 dark:text-slate-100">
-                  02. تحويل متوافق مع Paper وPurpur
-                </p>
-                <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
-                  بناء مشروع Maven من جهة السيرفر باستخدام PersistentDataContainer والوصفات والأوامر والأحداث.
-                </p>
-              </div>
-              <div className="space-y-1">
-                <p className="text-xs font-semibold text-slate-900 dark:text-slate-100">
-                  03. بناء فعلي وإصلاح أخطاء
-                </p>
-                <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
-                  تصريف حقيقي بـ OpenJDK 21 وMaven مع التحقق من وجود Bytecode صالح قبل إظهار رابط تنزيل JAR.
-                </p>
-              </div>
-            </section>
-
-            {/* Uploaded Projects Table */}
-            <section className="space-y-3">
-              <div className="flex items-center justify-between">
-                <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">
-                  المشاريع المرفوعة ({projects.length})
-                </h2>
-              </div>
-
-              {loadingList ? (
-                <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#121820] p-8 flex justify-center">
-                  <Loader2 className="h-5 w-5 animate-spin text-slate-400" />
-                </div>
-              ) : projects.length === 0 ? (
-                <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#121820] p-10 text-center space-y-2">
-                  <FolderOpen className="mx-auto h-8 w-8 text-slate-400" />
-                  <p className="text-sm font-medium text-slate-800 dark:text-slate-200">
-                    لا توجد مودات مرفوعة بعد
-                  </p>
-                  <p className="text-xs text-slate-500 dark:text-slate-400">
-                    ارفع ملف المود ZIP أو JAR من الأعلى لبدء الفحص الفعلي واستخراج الصور.
+            {/* Upload & Projects Quick Access */}
+            <section className="grid gap-5 md:grid-cols-2">
+              <div className="rounded-2xl border border-emerald-900/60 bg-[#0C1410] p-6 space-y-3 flex flex-col justify-between">
+                <div className="space-y-2">
+                  <Upload className="h-5 w-5 text-emerald-400" />
+                  <h3 className="text-lg font-bold text-white">رفع وإضافة مودات لاحقاً</h3>
+                  <p className="text-sm text-slate-300 leading-relaxed">
+                    منطقة مخصصة لرفع ملفات ZIP أو JAR وفحص محتوياتها أو إضافة بطاقات مودات جديدة متى أردت.
                   </p>
                 </div>
-              ) : (
-                <div className="overflow-x-auto rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#121820]">
-                  <table className="w-full text-right text-sm">
-                    <thead className="border-b border-slate-200 dark:border-slate-800 text-xs text-slate-500 dark:text-slate-400">
-                      <tr>
-                        <th className="px-4 py-3 font-medium">المشروع</th>
-                        <th className="px-4 py-3 font-medium">النوع / الإصدار</th>
-                        <th className="px-4 py-3 font-medium">الملفات والصور</th>
-                        <th className="px-4 py-3 font-medium">حالة البناء</th>
-                        <th className="px-4 py-3 font-medium">آخر تحديث</th>
-                        <th className="px-4 py-3 font-medium text-left">إجراءات</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-200 dark:divide-slate-800">
-                      {projects.map((p) => {
-                        const meta = BUILD_STATUS_META[p.buildStatus];
-                        return (
-                          <tr key={p.id} className="hover:bg-slate-50 dark:hover:bg-slate-800/30 transition-colors">
-                            <td className="px-4 py-3">
-                              <button
-                                type="button"
-                                onClick={() => void openProject(p.id, 'inspector')}
-                                className="flex items-center gap-3 text-right cursor-pointer"
-                              >
-                                {p.previewImageUrl ? (
-                                  <img
-                                    src={p.previewImageUrl}
-                                    alt={p.name}
-                                    referrerPolicy="no-referrer"
-                                    className="h-9 w-9 rounded-md border border-slate-200 dark:border-slate-800 bg-slate-100 dark:bg-slate-900 object-contain pixelated shrink-0"
-                                  />
-                                ) : (
-                                  <div className="h-9 w-9 rounded-md border border-slate-200 dark:border-slate-800 bg-slate-100 dark:bg-slate-900 flex items-center justify-center text-slate-400 shrink-0">
-                                    <Hammer className="h-4 w-4" />
-                                  </div>
-                                )}
-                                <div className="min-w-0">
-                                  <p className="font-semibold text-slate-900 dark:text-slate-100 truncate">
-                                    {p.name}
-                                  </p>
-                                  <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate font-mono" dir="ltr">
-                                    {p.originalFileName}
-                                  </p>
-                                </div>
-                              </button>
-                            </td>
-                            <td className="px-4 py-3 text-xs text-slate-600 dark:text-slate-400 tabular-nums whitespace-nowrap">
-                              {LOADER_LABELS[p.loader]} · {p.minecraftVersion}
-                            </td>
-                            <td className="px-4 py-3 text-xs text-slate-600 dark:text-slate-400 tabular-nums whitespace-nowrap">
-                              {p.totalFiles} ملف · {p.totalImages} صورة · {formatBytes(p.archiveSize)}
-                            </td>
-                            <td className={`px-4 py-3 text-xs font-medium whitespace-nowrap ${meta.tone}`}>
-                              {p.hasArtifact && <CheckCircle2 className="inline h-3.5 w-3.5 ml-1" />}
-                              {meta.label}
-                            </td>
-                            <td className="px-4 py-3 text-xs text-slate-500 dark:text-slate-400 tabular-nums whitespace-nowrap">
-                              {formatDateTime(p.updatedAt)}
-                            </td>
-                            <td className="px-4 py-3 text-left whitespace-nowrap">
-                              <div className="inline-flex items-center gap-2">
-                                <button
-                                  type="button"
-                                  onClick={() => void openProject(p.id, p.generatedFilesCount > 0 ? 'builder' : 'inspector')}
-                                  className="text-xs font-medium text-emerald-600 dark:text-emerald-400 hover:underline cursor-pointer"
-                                >
-                                  فتح
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => void handleDeleteProject(p.id)}
-                                  className="rounded-md p-1 text-slate-400 hover:bg-rose-500/10 hover:text-rose-500 cursor-pointer"
-                                  aria-label={`حذف ${p.name}`}
-                                >
-                                  <Trash2 className="h-3.5 w-3.5" />
-                                </button>
-                              </div>
-                            </td>
-                          </tr>
-                        );
-                      })}
-                    </tbody>
-                  </table>
+                <button
+                  type="button"
+                  onClick={() => navigate('#/upload')}
+                  className="w-fit text-xs font-medium text-emerald-400 hover:text-emerald-300 cursor-pointer pt-2"
+                >
+                  الانتقال إلى قسم الرفع ←
+                </button>
+              </div>
+
+              <div className="rounded-2xl border border-emerald-900/60 bg-[#0C1410] p-6 space-y-3 flex flex-col justify-between">
+                <div className="space-y-2">
+                  <FileCode2 className="h-5 w-5 text-emerald-400" />
+                  <h3 className="text-lg font-bold text-white">المشاريع والملفات وGitHub Pages</h3>
+                  <p className="text-sm text-slate-300 leading-relaxed">
+                    تصفّح كود إضافة Infinity Craft الحقيقي، نزّل ملفات المشروع، وراجع إعدادات النشر التلقائي على GitHub Pages.
+                  </p>
                 </div>
-              )}
+                <button
+                  type="button"
+                  onClick={() => navigate('#/projects')}
+                  className="w-fit text-xs font-medium text-emerald-400 hover:text-emerald-300 cursor-pointer pt-2"
+                >
+                  استعراض الملفات والمشاريع ←
+                </button>
+              </div>
             </section>
           </div>
         )}
 
-        {/* Tab: Inspector & Images */}
-        {activeTab === 'inspector' && (
-          selectedProject ? (
-            <InspectorTab
-              project={selectedProject}
-              analyzing={analyzing}
-              onAnalyze={handleAnalyze}
-              onGoToBuilder={() => setActiveTab('builder')}
-            />
-          ) : (
-            <div className="space-y-4">
-              <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#121820] p-8 text-center space-y-2">
-                <p className="text-sm font-semibold text-slate-900 dark:text-slate-100">
-                  اختر مشروعاً أو ارفع ملف مود جديد لفحصه
-                </p>
-                <p className="text-xs text-slate-500 dark:text-slate-400">
-                  بعد الرفع ستُعرض هنا جميع الملفات، الصور المستخرجة، وتحليل وظائف المود.
+        {/* MODS CATALOG */}
+        {route.page === 'mods' && (
+          <div className="space-y-6">
+            <div className="flex flex-col gap-4 border-b border-emerald-900/60 pb-5 sm:flex-row sm:items-end sm:justify-between">
+              <div className="space-y-1.5">
+                <h1 className="text-2xl sm:text-3xl font-bold text-white">قسم المودات</h1>
+                <p className="text-sm text-slate-300">
+                  اختر أي مود لعرض صفحته الكاملة وصوره وقدراته وروابط التنزيل الحقيقية المتوفرة.
                 </p>
               </div>
-              <UploadZone onUpload={handleUpload} uploading={uploading} />
+
+              <div className="flex flex-wrap gap-1 rounded-lg bg-[#0C1410] p-1 border border-emerald-900/60 w-fit">
+                {['الكل', 'متاح للتنزيل', 'إضافة سيرفر كاملة', 'نظام نيازك وأحداث', 'نظام أحجار وقدرات'].map((cat) => (
+                  <button
+                    key={cat}
+                    type="button"
+                    onClick={() => setModFilter(cat)}
+                    className={`rounded-md px-3 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                      modFilter === cat
+                        ? 'bg-emerald-500 text-[#04100A] font-semibold'
+                        : 'text-slate-300 hover:text-white'
+                    }`}
+                  >
+                    {cat}
+                  </button>
+                ))}
+              </div>
             </div>
-          )
+
+            <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+              {filteredMods.map(renderModCard)}
+            </div>
+          </div>
         )}
 
-        {/* Tab: Builder & Code Editor */}
-        {activeTab === 'builder' && (
-          selectedProject ? (
-            <BuilderTab
-              project={selectedProject}
-              toolchain={toolchain}
-              generating={generating}
-              building={building}
-              onSaveConfig={handleSaveConfig}
-              onGenerate={handleGenerate}
-              onBuild={handleBuild}
-              onSavePluginFile={handleSavePluginFile}
-              onGoToGitHub={() => setActiveTab('github')}
-            />
-          ) : (
-            <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#121820] p-10 text-center space-y-3">
-              <Hammer className="mx-auto h-7 w-7 text-slate-400" />
-              <p className="text-sm font-semibold text-slate-900 dark:text-slate-100">
-                لا يوجد مشروع محدد للبناء
-              </p>
+        {/* MOD DETAIL PAGE */}
+        {route.page === 'mod-detail' && selectedMod && (
+          <ModDetailPage
+            mod={selectedMod}
+            onBack={() => navigate('#/mods')}
+            onOpenAiEdit={(mod) => {
+              setAiInitialMode(mod.availability === 'planned' ? 'create' : 'edit');
+              setAiInitialName(mod.slug === 'infinity-craft-core' ? 'InfinityCraft' : 'InfinityAddon');
+              setAiInitialPrompt(
+                mod.availability === 'planned'
+                  ? `أنشئ إضافة ${mod.name}: ${mod.description}`
+                  : `عدّل إضافة ${mod.name} مع الحفاظ على جميع القدرات الحالية: `
+              );
+              navigate('#/ai');
+            }}
+            onOpenFiles={() => navigate('#/projects')}
+          />
+        )}
+
+        {/* UPLOAD MODS */}
+        {route.page === 'upload' && (
+          <UploadModsPage
+            onBackendUploadSuccess={(proj) => {
+              setActiveBackendProject(proj);
+              void fetchBackendProjects();
+              navigate(`#/inspect/${proj.id}`);
+            }}
+            onAddCatalogMod={addLocalMod}
+          />
+        )}
+
+        {/* AI MOD STUDIO */}
+        {route.page === 'ai' && (
+          <AiStudioPage
+            initialMode={aiInitialMode}
+            initialPrompt={aiInitialPrompt}
+            initialModName={aiInitialName}
+            onSaveToLocalMods={(entry) => addLocalMod(entry)}
+          />
+        )}
+
+        {/* PROJECTS & FILES */}
+        {route.page === 'projects' && (
+          <ProjectsFilesPage
+            backendProjects={backendProjects}
+            selectedBackendProject={activeBackendProject}
+            onOpenBackendProject={(id) => void openBackendProject(id)}
+          />
+        )}
+
+        {/* BACKEND UPLOADED MOD INSPECTOR / BUILDER */}
+        {route.page === 'backend-project' && activeBackendProject && (
+          <div className="space-y-5">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-emerald-900/60 pb-4">
               <button
                 type="button"
-                onClick={() => setActiveTab('projects')}
-                className="rounded-lg bg-emerald-600 px-4 py-2 text-xs font-medium text-white hover:bg-emerald-500 cursor-pointer"
+                onClick={() => navigate('#/projects')}
+                className="text-xs font-medium text-emerald-400 hover:underline cursor-pointer"
               >
-                العودة إلى المشاريع
+                العودة إلى المشاريع والملفات →
               </button>
+              <div className="inline-flex gap-1 rounded-lg bg-[#0C1410] p-1 border border-emerald-900/60">
+                <button
+                  type="button"
+                  onClick={() => setBackendSubView('inspector')}
+                  className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium cursor-pointer ${
+                    backendSubView === 'inspector' ? 'bg-emerald-500 text-[#04100A] font-semibold' : 'text-slate-300'
+                  }`}
+                >
+                  <span>الفحص والصور</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setBackendSubView('builder')}
+                  className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium cursor-pointer ${
+                    backendSubView === 'builder' ? 'bg-emerald-500 text-[#04100A] font-semibold' : 'text-slate-300'
+                  }`}
+                >
+                  <Hammer className="h-3.5 w-3.5" />
+                  <span>الكود وبناء JAR</span>
+                </button>
+              </div>
             </div>
-          )
+
+            {backendSubView === 'inspector' ? (
+              <InspectorTab
+                project={activeBackendProject}
+                analyzing={analyzing}
+                onAnalyze={handleBackendAnalyze}
+                onGoToBuilder={() => setBackendSubView('builder')}
+              />
+            ) : (
+              <BuilderTab
+                project={activeBackendProject}
+                toolchain={toolchain}
+                generating={generating}
+                building={building}
+                onSaveConfig={handleBackendSaveConfig}
+                onGenerate={handleBackendGenerate}
+                onBuild={handleBackendBuild}
+                onSavePluginFile={handleBackendSaveFile}
+                onGoToGitHub={() => navigate('#/projects')}
+              />
+            )}
+          </div>
         )}
-
-        {/* Tab: Documents Analysis */}
-        {activeTab === 'documents' && <DocumentsTab />}
-
-        {/* Tab: GitHub */}
-        {activeTab === 'github' && <GitHubTab project={selectedProject} />}
       </main>
 
-      {/* Quiet Footer */}
-      <footer className="mt-12 border-t border-slate-200 dark:border-slate-800">
-        <div className="mx-auto flex max-w-7xl flex-col gap-2 px-4 py-5 text-xs text-slate-500 dark:text-slate-400 sm:flex-row sm:items-center sm:justify-between sm:px-6 lg:px-8">
-          <span>Flity Craft — منصة تحويل مودات Minecraft إلى إضافات Paper وPurpur</span>
-          <span>بناء ملفات JAR حقيقية من جهة السيرفر</span>
+      {/* Footer */}
+      <footer className="mt-14 border-t border-emerald-900/50 bg-[#050806]">
+        <div className="mx-auto flex max-w-7xl flex-col gap-3 px-4 py-6 text-xs text-slate-400 sm:flex-row sm:items-center sm:justify-between sm:px-6 lg:px-8">
+          <div className="flex items-center gap-3">
+            <span className="font-display font-semibold text-white">Infinity Craft</span>
+            <span aria-hidden="true">·</span>
+            <span>مودات وإضافات Paper وPurpur من جهة السيرفر</span>
+          </div>
+          <div className="flex flex-wrap items-center gap-4">
+            <a href="#/mods" onClick={(e) => { e.preventDefault(); navigate('#/mods'); }} className="hover:text-emerald-300">المودات</a>
+            <a href="#/upload" onClick={(e) => { e.preventDefault(); navigate('#/upload'); }} className="hover:text-emerald-300">رفع مود</a>
+            <a href="#/ai" onClick={(e) => { e.preventDefault(); navigate('#/ai'); }} className="hover:text-emerald-300">الذكاء الاصطناعي</a>
+            <a href="#/projects" onClick={(e) => { e.preventDefault(); navigate('#/projects'); }} className="hover:text-emerald-300">المشاريع والملفات</a>
+          </div>
         </div>
       </footer>
     </div>

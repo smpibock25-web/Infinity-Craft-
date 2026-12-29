@@ -1,0 +1,18 @@
+name: InfinityCraft
+version: '1.0.0'
+main: lizak.InfinityCraftPlugin
+api-version: '1.21'
+author: Flity Craft
+description: Server-side conversion of the Infinity Craft five stones and falling lizak meteor system for Paper and Purpur 1.21.11.
+website: https://papermc.io
+
+commands:
+  lizak:
+    description: Spawn falling lizaks (meteors) or manage Infinity Craft stones
+    usage: /lizak [1-100] [stone [red|black|blue|yellow|green]] | /lizak give <player> <color> | /lizak list
+    permission: infinitycraft.admin
+
+permissions:
+  infinitycraft.admin:
+    description: Allows spawning Infinity Craft meteors and giving stones
+    default: op

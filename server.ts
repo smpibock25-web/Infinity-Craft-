@@ -10,6 +10,7 @@ import type { BuildLogEntry, FlityProject, PluginSourceFile } from './shared/typ
 import {
   analyzeDocumentWithGemini,
   analyzeModWithGemini,
+  createOrEditModWithGemini,
   generatePaperPluginWithGemini,
   repairPluginCodeWithGemini,
 } from './server/gemini.ts';
@@ -668,6 +669,83 @@ app.get('/api/projects/:id/download/resource-pack', (req: Request, res: Response
     res.send(buf);
   } catch {
     res.status(500).json({ error: 'تعذر إنشاء حزمة الموارد.' });
+  }
+});
+
+// --- Infinity Craft Real Source Download ---
+app.get('/api/infinity-craft/download/source-zip', (_req: Request, res: Response) => {
+  try {
+    const zipPath = path.resolve(process.cwd(), 'public/downloads/infinity-craft-1.0.0-source.zip');
+    if (!fs.existsSync(zipPath)) {
+      res.status(404).json({ error: 'ملف الحزمة المصدرية غير موجود.' });
+      return;
+    }
+    res.setHeader('Content-Type', 'application/zip');
+    res.setHeader('Content-Disposition', 'attachment; filename="infinity-craft-1.0.0-source.zip"');
+    res.sendFile(zipPath);
+  } catch {
+    res.status(500).json({ error: 'تعذر تنزيل الحزمة المصدرية.' });
+  }
+});
+
+// --- AI Mod Creator & Editor (gemini-helium) ---
+app.post('/api/ai/mod-studio', async (req: Request, res: Response) => {
+  try {
+    const { mode, modName, targetMcVersion, serverPlatform, prompt, existingFiles } = req.body as {
+      mode?: 'create' | 'edit';
+      modName?: string;
+      targetMcVersion?: string;
+      serverPlatform?: 'Paper' | 'Purpur';
+      prompt?: string;
+      existingFiles?: PluginSourceFile[];
+    };
+
+    if (!prompt || typeof prompt !== 'string' || prompt.trim().length < 5) {
+      res.status(400).json({ error: 'يرجى كتابة وصف واضح للمود أو التعديل المطلوب.' });
+      return;
+    }
+
+    const result = await createOrEditModWithGemini({
+      mode: mode === 'edit' ? 'edit' : 'create',
+      modName: typeof modName === 'string' ? modName.slice(0, 48) : 'InfinityAddon',
+      targetMcVersion: ['1.21.11', '1.21.4', '1.21.1', '1.20.4'].includes(String(targetMcVersion))
+        ? String(targetMcVersion)
+        : '1.21.4',
+      serverPlatform: serverPlatform === 'Purpur' ? 'Purpur' : 'Paper',
+      prompt: prompt.slice(0, 3000),
+      existingFiles: Array.isArray(existingFiles) ? existingFiles.slice(0, 20) : undefined,
+    });
+
+    res.json({ result });
+  } catch (err) {
+    res.status(502).json({
+      error: err instanceof Error ? err.message : 'تعذر إنشاء أو تعديل المود بالذكاء الاصطناعي.',
+    });
+  }
+});
+
+// --- AI Studio Export Generated Mod Files as Real ZIP ---
+app.post('/api/ai/export-zip', (req: Request, res: Response) => {
+  try {
+    const { modName, files } = req.body as { modName?: string; files?: PluginSourceFile[] };
+    if (!Array.isArray(files) || files.length === 0) {
+      res.status(400).json({ error: 'لا توجد ملفات للتصدير.' });
+      return;
+    }
+    const zip = new AdmZip();
+    for (const f of files.slice(0, 40)) {
+      if (!f?.path || typeof f.content !== 'string') continue;
+      const safePath = f.path.replace(/\\/g, '/').replace(/^\/+/, '');
+      if (safePath.includes('..') || !safePath) continue;
+      zip.addFile(safePath, Buffer.from(f.content, 'utf8'));
+    }
+    const buf = zip.toBuffer();
+    const safeName = `${sanitizeSlug(modName || 'infinity-mod')}-source.zip`;
+    res.setHeader('Content-Type', 'application/zip');
+    res.setHeader('Content-Disposition', `attachment; filename="${safeName}"`);
+    res.send(buf);
+  } catch {
+    res.status(500).json({ error: 'تعذر إنشاء ملف ZIP.' });
   }
 });
 
