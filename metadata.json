@@ -1,0 +1,6 @@
+{
+  "name": "Flity Craft",
+  "description": "فحص مودات Minecraft وتحويلها إلى إضافات Paper وPurpur من جهة السيرفر مع استخراج الصور وبناء ملفات JAR حقيقية وتحليل المستندات.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
