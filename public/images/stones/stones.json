@@ -1,0 +1,59 @@
+{
+  "project": "Infinity Craft",
+  "platform": "Paper / Purpur 1.21.11 (Server-Side, Java 21)",
+  "activationSlots": "9-35",
+  "heroImage": "public/images/infinity-craft-hero.jpg",
+  "showcaseImage": "public/images/infinity-craft-stones-showcase.jpg",
+  "stones": [
+    {
+      "id": "red",
+      "arabicName": "الحجر الأحمر",
+      "englishName": "Red Stone",
+      "power": "Regeneration II",
+      "description": "تجديد صحة مستمر طالما الحجر داخل خانات المخزون 9–35.",
+      "color": "#FF2030",
+      "customModelData": 1001,
+      "image": "public/images/stones/red-stone.jpg"
+    },
+    {
+      "id": "blue",
+      "arabicName": "الحجر الأزرق",
+      "englishName": "Blue Stone",
+      "power": "Speed II",
+      "description": "سرعة حركة فائقة مع هالة وتوهج سماوي حول اللاعب.",
+      "color": "#20C0FF",
+      "customModelData": 1003,
+      "image": "public/images/stones/blue-stone.jpg"
+    },
+    {
+      "id": "black",
+      "arabicName": "الحجر الأسود",
+      "englishName": "Black Stone",
+      "power": "Resistance III",
+      "description": "مقاومة عالية للضرر تحمي اللاعب في أقوى المواجهات.",
+      "color": "#555555",
+      "customModelData": 1002,
+      "image": "public/images/stones/black-stone.jpg"
+    },
+    {
+      "id": "yellow",
+      "arabicName": "الحجر الأصفر",
+      "englishName": "Yellow Stone",
+      "power": "Strength III",
+      "description": "قوة هجومية مضاعفة مع أولوية توهج ذهبية.",
+      "color": "#FFC020",
+      "customModelData": 1004,
+      "image": "public/images/stones/yellow-stone.jpg"
+    },
+    {
+      "id": "green",
+      "arabicName": "الحجر الأخضر",
+      "englishName": "Green Stone",
+      "power": "Hunger Free",
+      "description": "يمنع نقص الجوع تماماً ويثبّت التشبع عند الحد الأقصى 20.",
+      "color": "#20D040",
+      "customModelData": 1005,
+      "image": "public/images/stones/green-stone.jpg"
+    }
+  ]
+}
