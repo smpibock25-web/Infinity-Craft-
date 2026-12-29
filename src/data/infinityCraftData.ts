@@ -10,13 +10,15 @@ import stoneBlueImg from '../assets/images/stone_blue_minecraft_1798587360617.jp
 import stoneYellowImg from '../assets/images/stone_yellow_minecraft_1798587360745.jpg';
 import stoneGreenImg from '../assets/images/stone_green_minecraft_1798587361460.jpg';
 
-import pomXmlRaw from '../../infinity-craft-plugin/pom.xml?raw';
-import pluginYmlRaw from '../../infinity-craft-plugin/src/main/resources/plugin.yml?raw';
-import configYmlRaw from '../../infinity-craft-plugin/src/main/resources/config.yml?raw';
-import readmeMdRaw from '../../infinity-craft-plugin/README.md?raw';
-import pluginJavaRaw from '../../infinity-craft-plugin/src/main/java/lizak/InfinityCraftPlugin.java?raw';
-import buildWorkflowRaw from '../../.github/workflows/build-infinity-craft.yml?raw';
-import deployPagesRaw from '../../.github/workflows/deploy-pages.yml?raw';
+import {
+  buildWorkflowRaw,
+  configYmlRaw,
+  deployPagesRaw,
+  pluginJavaRaw,
+  pluginYmlRaw,
+  pomXmlRaw,
+  readmeMdRaw,
+} from './infinityCraftFiles.ts';
 
 export const SITE_MEDIA = {
   heroBanner,
@@ -55,16 +57,6 @@ export const INFINITY_STONES: InfinityStoneVisual[] = [
     image: stoneRedImg,
   },
   {
-    id: 'black',
-    name: 'Black Stone',
-    arabicName: 'الحجر الأسود',
-    power: 'Resistance III',
-    detail: 'مقاومة عالية للضرر تحمي اللاعب في أقوى المواجهات.',
-    color: '#CBD5E1',
-    cmd: '1002',
-    image: stoneBlackImg,
-  },
-  {
     id: 'blue',
     name: 'Blue Stone',
     arabicName: 'الحجر الأزرق',
@@ -73,6 +65,16 @@ export const INFINITY_STONES: InfinityStoneVisual[] = [
     color: '#20C0FF',
     cmd: '1003',
     image: stoneBlueImg,
+  },
+  {
+    id: 'black',
+    name: 'Black Stone',
+    arabicName: 'الحجر الأسود',
+    power: 'Resistance III',
+    detail: 'مقاومة عالية للضرر تحمي اللاعب في أقوى المواجهات.',
+    color: '#CBD5E1',
+    cmd: '1002',
+    image: stoneBlackImg,
   },
   {
     id: 'yellow',

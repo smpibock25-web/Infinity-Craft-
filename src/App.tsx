@@ -479,36 +479,73 @@ export default function App() {
               </div>
             </section>
 
-            {/* Five Stones Showcase */}
-            <section className="space-y-5">
+            {/* Infinity Craft Stones Section */}
+            <section id="infinity-craft-stones" className="space-y-6">
               <div className="flex flex-wrap items-end justify-between gap-3">
                 <div className="space-y-1">
-                  <h2 className="text-xl sm:text-2xl font-bold text-white">الأحجار الخمسة وقدراتها</h2>
-                  <p className="text-xs sm:text-sm text-slate-400">
-                    تتفعّل تلقائياً داخل خانات المخزون 9–35 من جهة السيرفر دون الحاجة لتثبيت أي مود لدى اللاعبين.
+                  <h2 className="font-display text-2xl sm:text-3xl font-bold text-white">
+                    Infinity Craft Stones
+                  </h2>
+                  <p className="text-xs sm:text-sm text-slate-300">
+                    أحجار Minecraft الخمسة: الأحمر، الأزرق، الأسود، الأصفر، والأخضر — تتفعّل تلقائياً داخل خانات المخزون 9–35 من جهة السيرفر دون تثبيت أي مود على جهاز اللاعب.
                   </p>
                 </div>
                 <button
                   type="button"
                   onClick={() => navigate('#/mods/infinity-craft-core')}
-                  className="text-xs font-medium text-emerald-400 hover:text-emerald-300 cursor-pointer"
+                  className="text-xs font-medium text-emerald-400 hover:text-emerald-300 cursor-pointer whitespace-nowrap"
                 >
-                  صفحة الإضافة الكاملة ←
+                  صفحة المود الكاملة ←
                 </button>
               </div>
+
+              {/* Large Featured Mod Showcase Image */}
+              <div className="relative overflow-hidden rounded-3xl border border-emerald-500/25 bg-[#080F0B] emerald-border-glow">
+                <div className="relative aspect-[16/9] max-h-[420px] w-full">
+                  <img
+                    src={SITE_MEDIA.stonesShowcase}
+                    alt="صورة رئيسية لأحجار Infinity Craft الخمسة: الأحمر والأزرق والأسود والأصفر والأخضر"
+                    loading="eager"
+                    referrerPolicy="no-referrer"
+                    className="h-full w-full object-cover"
+                  />
+                  <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#060A08]/90 via-[#060A08]/25 to-transparent" />
+                  <div className="absolute bottom-0 right-0 left-0 p-5 sm:p-8 flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
+                    <div className="space-y-1">
+                      <p className="text-xs font-medium text-emerald-400">
+                        مجموعة الأحجار الخمسة · CustomModelData 1001–1005
+                      </p>
+                      <h3 className="text-xl sm:text-2xl font-bold text-white">
+                        قوة الأحجار الأبدية داخل سيرفر Paper وPurpur
+                      </h3>
+                    </div>
+                    <a
+                      href="./downloads/infinity-craft-1.0.0-source.zip"
+                      download
+                      className="inline-flex w-fit items-center gap-2 rounded-lg bg-emerald-500 px-4 py-2 text-xs font-semibold text-[#04100A] hover:bg-emerald-400 transition-colors emerald-glow whitespace-nowrap shrink-0"
+                    >
+                      <Download className="h-3.5 w-3.5" />
+                      <span>تنزيل ملفات المود (ZIP)</span>
+                    </a>
+                  </div>
+                </div>
+              </div>
+
+              {/* Five Individual Minecraft Stone Cards */}
               <div className="grid gap-4 grid-cols-1 sm:grid-cols-2 lg:grid-cols-5">
                 {INFINITY_STONES.map((st) => (
                   <button
                     key={st.id}
                     type="button"
                     onClick={() => navigate('#/mods/infinity-craft-core')}
-                    className="group overflow-hidden rounded-2xl border border-emerald-900/60 bg-[#0C1410] text-right transition-all duration-200 hover:border-emerald-400/60 hover:-translate-y-0.5 cursor-pointer flex flex-col"
+                    className="group overflow-hidden rounded-2xl border bg-[#0C1410] text-right transition-all duration-200 hover:-translate-y-1 cursor-pointer flex flex-col"
+                    style={{ borderColor: `${st.color}40` }}
                   >
                     <div className="relative aspect-square w-full overflow-hidden bg-[#060A08]">
                       <img
                         src={st.image}
                         alt={`${st.arabicName} — ${st.name}`}
-                        loading="lazy"
+                        loading="eager"
                         referrerPolicy="no-referrer"
                         className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
                       />
@@ -519,12 +556,13 @@ export default function App() {
                         <span className="text-sm font-bold" style={{ color: st.color }}>
                           {st.arabicName}
                         </span>
-                        <span className="font-mono text-[10px] text-slate-500 tabular-nums" dir="ltr">
+                        <span className="font-mono text-[10px] text-slate-400 tabular-nums" dir="ltr">
                           CMD {st.cmd}
                         </span>
                       </div>
-                      <p className="font-mono text-xs text-slate-200" dir="ltr">{st.power}</p>
-                      <p className="text-[11px] text-slate-400 leading-relaxed">{st.detail}</p>
+                      <p className="text-[11px] font-medium text-slate-300" dir="ltr">{st.name}</p>
+                      <p className="font-mono text-xs font-semibold text-emerald-300" dir="ltr">{st.power}</p>
+                      <p className="text-[11px] text-slate-400 leading-relaxed pt-0.5">{st.detail}</p>
                     </div>
                   </button>
                 ))}
